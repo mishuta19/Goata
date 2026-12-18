@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GOATA Scanner — Pose &amp; Movement Overlay</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>GOATA Scanner</h1>
+          <p class="subtitle">Local video playback with synchronized pose-landmark canvas overlay</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <label class="btn btn-primary" for="video-upload">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>Upload Video</span>
+        </label>
+        <input id="video-upload" type="file" accept="video/*" hidden />
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="player-panel" aria-label="Video player and pose overlay">
+        <div id="drop-zone" class="stage-frame" tabindex="0">
+          <div id="empty-state" class="empty-state">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="4" width="20" height="16" rx="2.5" />
+                <polygon points="10 9 16 12 10 15 10 9" />
+              </svg>
+            </div>
+            <h2>Drop a local video here</h2>
+            <p>Supports MP4, WebM, MOV, and other browser-playable formats.</p>
+            <label class="btn btn-secondary" for="video-upload">Choose File</label>
+          </div>
+
+          <div id="video-stage" class="video-stage stage" hidden>
+            <div id="stage-viewport" class="stage-viewport">
+              <video id="video-player" playsinline preload="metadata"></video>
+              <canvas id="pose-canvas" aria-label="Pose landmarks overlay"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport-bar" aria-label="Playback controls">
+          <div class="transport-controls">
+            <button id="play-pause-btn" class="btn btn-icon" type="button" disabled aria-label="Play video">
+              <svg id="icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+              <svg id="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+              </svg>
+              <span id="play-pause-label">Play</span>
+            </button>
+
+            <button
+              id="step-frame-btn"
+              class="btn btn-step"
+              type="button"
+              disabled
+              title="Step Forward 1 Frame"
+              aria-label="Step Forward 1 Frame"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="5 4 15 12 5 20 5 4" />
+                <rect x="17" y="5" width="2.5" height="14" rx="1" />
+              </svg>
+              <span>+1 Frame</span>
+            </button>
+
+            <div class="speed-group" role="group" aria-label="Playback speed">
+              <button class="btn btn-speed" type="button" data-speed="0.25" disabled aria-pressed="false">0.25x</button>
+              <button class="btn btn-speed" type="button" data-speed="0.5" disabled aria-pressed="false">0.5x</button>
+              <button class="btn btn-speed is-active" type="button" data-speed="1" disabled aria-pressed="true">1x</button>
+            </div>
+
+            <div class="zoom-group" role="group" aria-label="Zoom controls">
+              <button id="zoom-out-btn" class="btn btn-zoom" type="button" disabled title="Zoom Out" aria-label="Zoom Out">−</button>
+              <span id="zoom-level" class="zoom-readout" aria-live="polite">1.0×</span>
+              <button id="zoom-in-btn" class="btn btn-zoom" type="button" disabled title="Zoom In" aria-label="Zoom In">+</button>
+              <button id="zoom-reset-btn" class="btn btn-zoom btn-zoom-reset" type="button" disabled title="Reset Zoom" aria-label="Reset Zoom">Reset</button>
+            </div>
+
+            <button id="summarize-btn" class="btn btn-primary btn-summarize" type="button" disabled>
+              Finish &amp; Summarize
+            </button>
+          </div>
+
+          <div class="scrubber-group">
+            <span id="current-time" class="timecode">00:00.0</span>
+            <input
+              id="seek-slider"
+              class="seek-slider"
+              type="range"
+              min="0"
+              max="100"
+              step="0.01"
+              value="0"
+              disabled
+              aria-label="Seek video"
+            />
+            <span id="duration-time" class="timecode">00:00.0</span>
+          </div>
+
+          <div class="file-meta" id="file-meta">No file loaded</div>
+        </div>
+
+        <div class="layer-bar" role="group" aria-label="Skeletal overlay layers">
+          <span class="layer-bar-label">Overlay Layers</span>
+          <div class="layer-toggles">
+            <button
+              class="btn btn-layer is-active"
+              type="button"
+              data-layer="ankleCollapse"
+              aria-pressed="true"
+            >
+              <span class="layer-dot layer-dot-ankle" aria-hidden="true"></span>
+              <span>Ankle / Collapse</span>
+            </button>
+            <button
+              class="btn btn-layer is-active"
+              type="button"
+              data-layer="shinBow"
+              aria-pressed="true"
+            >
+              <span class="layer-dot layer-dot-shin" aria-hidden="true"></span>
+              <span>Shin Bow</span>
+            </button>
+            <button
+              class="btn btn-layer is-active"
+              type="button"
+              data-layer="releaseDirection"
+              aria-pressed="true"
+            >
+              <span class="layer-dot layer-dot-release" aria-hidden="true"></span>
+              <span>Release / Direction</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="calibration-panel" class="result-card calibration-panel" aria-label="Calibration mode">
+        <header class="card-header">
+          <div class="summary-heading">
+            <h2>Calibration Mode</h2>
+            <span class="status-pill status-ready">Live Raw</span>
+          </div>
+          <div class="summary-actions">
+            <button id="log-snapshot-btn" class="btn btn-primary btn-sm" type="button" disabled>
+              Log Calibration Snapshot
+            </button>
+            <button id="reset-thresholds-btn" class="btn btn-secondary btn-sm" type="button">
+              Reset Thresholds
+            </button>
+          </div>
+        </header>
+
+        <div class="calibration-grid">
+          <div class="calibration-block">
+            <h3 class="calibration-subheading">Raw Per-Leg Measurements</h3>
+            <div class="cal-table" role="table" aria-label="Raw left and right leg measurements">
+              <div class="cal-row cal-row-head" role="row">
+                <span role="columnheader">Metric</span>
+                <span role="columnheader">Left Leg</span>
+                <span role="columnheader">Right Leg</span>
+              </div>
+              <div class="cal-row" role="row">
+                <span role="cell">Knee / Hip Ratio</span>
+                <strong id="cal-left-knee" role="cell">—</strong>
+                <strong id="cal-right-knee" role="cell">—</strong>
+              </div>
+              <div class="cal-row" role="row">
+                <span role="cell">Heel / Toe &amp; Angle</span>
+                <strong id="cal-left-heel-toe" role="cell">—</strong>
+                <strong id="cal-right-heel-toe" role="cell">—</strong>
+              </div>
+              <div class="cal-row" role="row">
+                <span role="cell">Ankle–Heel Offset</span>
+                <strong id="cal-left-ankle-heel" role="cell">—</strong>
+                <strong id="cal-right-ankle-heel" role="cell">—</strong>
+              </div>
+              <div class="cal-row" role="row">
+                <span role="cell">Shin Angle</span>
+                <strong id="cal-left-shin-angle" role="cell">—</strong>
+                <strong id="cal-right-shin-angle" role="cell">—</strong>
+              </div>
+            </div>
+            <p class="cal-overall-line">
+              Overall Raw: <strong id="cal-overall-raw">—</strong>
+            </p>
+          </div>
+
+          <div class="calibration-block">
+            <h3 class="calibration-subheading">Active Rule Thresholds</h3>
+            <div class="threshold-sliders">
+              <label class="threshold-control" for="slider-knee-goata">
+                <div class="threshold-label-row">
+                  <span>GOATA Knee / Hip Min (&ge;)</span>
+                  <strong id="val-knee-goata">1.10×</strong>
+                </div>
+                <input id="slider-knee-goata" type="range" min="0.60" max="1.60" step="0.01" value="1.10" />
+              </label>
+
+              <label class="threshold-control" for="slider-knee-woata">
+                <div class="threshold-label-row">
+                  <span>WOATA Knee / Hip Max (&le;)</span>
+                  <strong id="val-knee-woata">0.92×</strong>
+                </div>
+                <input id="slider-knee-woata" type="range" min="0.50" max="1.30" step="0.01" value="0.92" />
+              </label>
+
+              <label class="threshold-control" for="slider-heel-goata">
+                <div class="threshold-label-row">
+                  <span>GOATA Heel / Toe Min (&ge;)</span>
+                  <strong id="val-heel-goata">1.02×</strong>
+                </div>
+                <input id="slider-heel-goata" type="range" min="0.60" max="1.50" step="0.01" value="1.02" />
+              </label>
+
+              <label class="threshold-control" for="slider-heel-woata">
+                <div class="threshold-label-row">
+                  <span>WOATA Heel / Toe Max (&le;)</span>
+                  <strong id="val-heel-woata">0.90×</strong>
+                </div>
+                <input id="slider-heel-woata" type="range" min="0.50" max="1.30" step="0.01" value="0.90" />
+              </label>
+            </div>
+            <p id="cal-active-rule" class="cal-rule-readout"></p>
+          </div>
+        </div>
+
+        <div class="snapshot-section">
+          <div class="snapshot-header">
+            <h3 class="calibration-subheading">Baseline Snapshot Log</h3>
+            <div class="summary-actions">
+              <button id="copy-snapshots-btn" class="btn btn-secondary btn-sm" type="button" disabled>
+                Copy Log
+              </button>
+              <button id="clear-snapshots-btn" class="btn btn-step btn-sm" type="button" disabled>
+                Clear
+              </button>
+            </div>
+          </div>
+          <textarea
+            id="calibration-log"
+            class="calibration-log"
+            readonly
+            rows="4"
+            placeholder="Pause or scrub to a clear reference frame and click 'Log Calibration Snapshot' to capture raw baseline values..."
+          ></textarea>
+        </div>
+      </section>
+
+      <section class="results-section" aria-label="Analysis results">
+        <article class="result-card" id="pattern-card">
+          <header class="card-header">
+            <h2>Detected Pattern</h2>
+            <span id="pattern-badge" class="status-pill status-idle">Idle</span>
+          </header>
+          <div class="card-body">
+            <p id="pattern-title" class="pattern-headline">No video loaded</p>
+            <p id="pattern-description" class="pattern-subtext">
+              Upload a local video file to initialize the stacked pose-landmark canvas and pattern readout.
+            </p>
+            <dl class="detail-list">
+              <div class="detail-row">
+                <dt>Primary Classification</dt>
+                <dd id="pattern-class">—</dd>
+              </div>
+              <div class="detail-row">
+                <dt>Confidence</dt>
+                <dd id="pattern-confidence">—</dd>
+              </div>
+            </dl>
+          </div>
+        </article>
+
+        <article class="result-card" id="metrics-card">
+          <header class="card-header">
+            <h2>Live Metrics</h2>
+            <span id="playback-badge" class="status-pill status-idle">Standby</span>
+          </header>
+          <div class="card-body">
+            <div class="metrics-grid">
+              <div class="metric-tile">
+                <span class="metric-label">Timestamp</span>
+                <strong id="metric-time" class="metric-value">0.00 s</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Playback State</span>
+                <strong id="metric-state" class="metric-value">Idle</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Video Resolution</span>
+                <strong id="metric-resolution" class="metric-value">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Overlay Canvas</span>
+                <strong id="metric-canvas" class="metric-value">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Left Knee / Hip</span>
+                <strong id="metric-left-knee" class="metric-value">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Right Knee / Hip</span>
+                <strong id="metric-right-knee" class="metric-value">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Left Heel / Toe</span>
+                <strong id="metric-left-heel" class="metric-value">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Right Heel / Toe</span>
+                <strong id="metric-right-heel" class="metric-value">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Left Ankle</span>
+                <strong id="metric-left-ankle" class="metric-value metric-value-sm">—</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">Right Ankle</span>
+                <strong id="metric-right-ankle" class="metric-value metric-value-sm">—</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section id="summary-panel" class="result-card summary-panel" hidden aria-label="Clip analysis summary">
+        <header class="card-header">
+          <div class="summary-heading">
+            <h2>Clip Analysis Summary</h2>
+            <span id="summary-badge" class="status-pill status-ready">Summary</span>
+          </div>
+          <div class="summary-actions">
+            <button id="reanalyze-btn" class="btn btn-secondary btn-sm" type="button">Re-analyze</button>
+            <button id="close-summary-btn" class="btn btn-step btn-sm" type="button">Close</button>
+          </div>
+        </header>
+        <div class="card-body">
+          <div class="summary-verdict-row">
+            <div>
+              <span class="metric-label">Final Verdict</span>
+              <p id="summary-verdict" class="summary-verdict-title">—</p>
+            </div>
+            <div class="summary-confidence-box">
+              <span class="metric-label">Verdict Confidence</span>
+              <strong id="summary-confidence" class="summary-confidence-value">—</strong>
+            </div>
+          </div>
+
+          <div class="summary-metrics-grid">
+            <div class="metric-tile">
+              <span class="metric-label">Avg Knee / Hip Ratio</span>
+              <strong id="summary-avg-knee" class="metric-value">—</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Avg Heel / Toe Spread</span>
+              <strong id="summary-avg-heel" class="metric-value">—</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Frames Analyzed</span>
+              <strong id="summary-frame-count" class="metric-value">0</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">GOATA / WOATA Split</span>
+              <strong id="summary-split" class="metric-value">—</strong>
+            </div>
+          </div>
+
+          <p id="summary-explanation" class="summary-explanation"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
